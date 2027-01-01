@@ -1,4 +1,4 @@
-name: Build Google Laptop Windows EXE
+name: Build Google Laptop Windows XP EXE
 
 on:
   push:
@@ -6,32 +6,43 @@ on:
     paths:
       - "windows-companion/**"
       - ".github/workflows/windows-companion.yml"
+      - "README.md"
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
-  build-windows:
+  build-windows-xp:
     runs-on: windows-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - name: Install Python 2.7.18 (32-bit)
+        shell: pwsh
+        run: |
+          Invoke-WebRequest "https://www.python.org/ftp/python/2.7.18/python-2.7.18.msi" -OutFile "$env:TEMP\python27.msi"
+          Start-Process msiexec.exe -ArgumentList "/i", "$env:TEMP\python27.msi", "/qn", "ALLUSERS=1", "TARGETDIR=C:\Python27" -Wait
+          if (!(Test-Path "C:\Python27\python.exe")) { throw "Python 2.7 installation failed" }
+          Invoke-WebRequest "https://bootstrap.pypa.io/pip/2.7/get-pip.py" -OutFile "$env:TEMP\get-pip.py"
+          & "C:\Python27\python.exe" "$env:TEMP\get-pip.py" "pip<21" "setuptools<45"
+          & "C:\Python27\Scripts\pip.exe" install "pyinstaller==3.2.1"
+      - name: Build Windows XP executable
+        shell: pwsh
+        run: |
+          & "C:\Python27\Scripts\pyinstaller.exe" --noconfirm --clean --onefile --windowed --name Google-Laptop-Companion windows-companion/google_laptop_companion_xp.py
+          if (!(Test-Path "dist\Google-Laptop-Companion.exe")) { throw "EXE was not created" }
+      - uses: actions/upload-artifact@v4
         with:
-          python-version: "3.12"
-
-      - name: Install PyInstaller
-        run: python -m pip install --upgrade pyinstaller
-
-      - name: Build EXE
-        run: pyinstaller --noconfirm --clean --onefile --windowed --name Google-Laptop-Companion windows-companion/google_laptop_companion.py
-
-      - name: Upload Windows EXE
-        uses: actions/upload-artifact@v4
-        with:
-          name: Google-Laptop-Windows
+          name: Google-Laptop-Windows-XP
           path: dist/Google-Laptop-Companion.exe
           if-no-files-found: error
+      - name: Publish latest Windows XP release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: windows-xp-latest
+          name: Google Laptop Connect - Windows XP
+          body: "32-bit Windows XP companion. Download Google-Laptop-Companion.exe below."
+          files: dist/Google-Laptop-Companion.exe
+          make_latest: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
